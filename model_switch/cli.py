@@ -338,7 +338,7 @@ def _register_agent_parsers(subs: argparse._SubParsersAction) -> list[str]:
         # 不传 help：argparse 会据此生成独立的 help 条目，这里只要 description。
         parser = subs.add_parser(
             adapter.id,
-            description=f"注入隔离配置并启动 {adapter.label}",
+            description=f"写入配置并启动 {adapter.label}",
         )
         parser.add_argument("args", nargs=argparse.REMAINDER)
         parser.set_defaults(func=cmd_launch)
@@ -359,7 +359,7 @@ def _merge_agent_help(subs: argparse._SubParsersAction, agent_ids: list[str]) ->
         return
     label = "|".join(agent_ids)
     subs._choices_actions.append(
-        pseudo_action(label, [], f"注入隔离配置并启动 agent（{' / '.join(agent_ids)}）")
+        pseudo_action(label, [], f"写入配置并启动 agent（{' / '.join(agent_ids)}）")
     )
 
 

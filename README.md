@@ -5,6 +5,8 @@
 1. 从一个聚合后端获取模型列表；
 2. 一键切换 Claude Code / Codex / Pi 的当前模型。
 
+切换结果直接写进各 agent 的原生配置目录（`~/.claude`、`~/.codex`、`~/.pi/agent`）。也就是说，用 `ms claude` / `ms codex` / `ms pi` 启动过一次之后，后续不经过 `ms`、直接运行 `claude` / `codex` / `pi`，用的仍是 `ms` 配置好的后端、密钥和模型。
+
 支持 Python 3.8+（Ubuntu 20.04 系统自带的 3.8 即可直接运行；解析 `config.toml` 时会自动用到 `tomli` backport，随包安装）。
 
 兼容环境为 Ubuntu 20.04 / 22.04 / 24.04（对应系统自带 Python 3.8 / 3.10 / 3.12）。代码层面已做降级适配：`tomllib` 在 3.11 以下回退到 `tomli`、`importlib.resources` 兼容不同版本、`argparse.BooleanOptionalAction` 在 3.9 以下回退为手动实现，四套系统均应开箱即用。
@@ -124,7 +126,7 @@ Windows 上直接执行 `py -m pip uninstall model-switch` 即可。
 rm -rf model_switch.egg-info/
 ```
 
-如需彻底清理 `ms` 保存的后端配置、模型列表，以及隔离的 Claude/Codex/Pi 配置，可删除：
+如需彻底清理 `ms` 自己保存的后端配置和模型列表，可删除：
 
 ```bash
 rm -rf ~/.model-switch
@@ -136,15 +138,14 @@ Windows（PowerShell）：
 Remove-Item -Recurse -Force "$env:USERPROFILE\.model-switch"
 ```
 
-注意：这会删除本地模型数据和模型切换配置，不会修改原生 `~/.claude`、`~/.codex` 和 `~/.pi` 配置目录。
+注意：`ms` 的模型切换结果是直接写进原生 `~/.claude`、`~/.codex`、`~/.pi/agent` 配置的，删除 `~/.model-switch` 不会撤销这些改动；需要还原请自行修改对应的原生配置。
 
 ## Windows 适配
 
-Windows 10 / 11 与 Linux 共用同一套代码和隔离目录结构（`%USERPROFILE%\.model-switch`），平台差异集中处理在 `model_switch/compat.py` 和各 agent 适配器里：
+Windows 10 / 11 与 Linux 共用同一套代码，平台差异集中处理在 `model_switch/compat.py` 和各 agent 适配器里：
 
 - **交互选择**：`ms use` 的上下键菜单在 Windows 上用 `msvcrt` 读取按键（`termios` / 管道 `select` 只在 POSIX 可用），并会尝试为旧版 `conhost` 打开 ANSI（VT）处理；Windows Terminal 无需额外设置。Ctrl+C 按取消处理。
 - **启动 agent**：npm 全局安装的 `claude` / `codex` 实际是 `.cmd` 包装，`CreateProcess` 不能直接执行，`ms` 会通过 `cmd.exe /d /c call ...` 启动；原生 `.exe` 安装包不受影响。用 `MODEL_SWITCH_CLAUDE_BIN` 等环境变量指定可执行文件时，同样支持完整路径。
-- **资源链接**：隔离目录需要引用原生目录里的 `projects`、`plugins`、`skills`、`themes` 等资源。Windows 普通用户未开启「开发者模式」时无法创建软链，目录会自动退回 junction（无需管理员权限），单个文件（如 `auth.json`）退回复制。
 - **配置文件替换**：Windows 上目标文件可能正被运行中的 agent 打开，`ms` 写入时会短暂重试 `os.replace`，避免偶发的 `PermissionError`。
 - **编辑器**：`ms model edit` 在 Windows 上默认用 `notepad`；设置了 `EDITOR` 时按 Windows 命令行规则拆分，支持 `"C:\Program Files\...\code.exe" -w` 这类写法，也支持 `.cmd` 包装。
 - **状态栏**：Claude Code 的 `statusLine` 命令按平台规则加引号；Windows 上路径转正斜杠并加双引号，Git Bash / cmd 都能执行。状态栏脚本的 stdin/stdout 固定 UTF-8，中文路径不会乱码。
@@ -153,10 +154,9 @@ Windows 10 / 11 与 Linux 共用同一套代码和隔离目录结构（`%USERPRO
 核对共享指令注入时，PowerShell 可用：
 
 ```powershell
-Get-FileHash model_switch\AGENTS.md,
-  "$env:USERPROFILE\.model-switch\claude\CLAUDE.md",
-  "$env:USERPROFILE\.model-switch\codex\AGENTS.md",
-  "$env:USERPROFILE\.model-switch\pi\agent\AGENTS.md" -Algorithm SHA256
+Select-String -Path "$env:USERPROFILE\.claude\CLAUDE.md",
+  "$env:USERPROFILE\.codex\AGENTS.md",
+  "$env:USERPROFILE\.pi\agent\AGENTS.md" -Pattern "model-switch:begin|model-switch:end"
 ```
 
 ## 配置聚合后端
@@ -229,95 +229,86 @@ ms use kimi-k3      # 按模型 id 切换
 
 这种用法不会先刷新模型列表，序号以你当前 `ms models` 看到的结果为准；需要先同步后端时，先运行 `ms fetch`。
 
-切换时会写这些文件：
+切换时会直接改写各 agent 的原生配置，所以切换之后不经过 `ms`、直接运行 `claude` / `codex` / `pi` 也是同一套配置。设置了 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR` 时会跟随这些环境变量指向的目录。
+
+⚠ 密钥会明文写进这些原生配置（Claude 的 `ANTHROPIC_AUTH_TOKEN`、Codex 的 `experimental_bearer_token`、Pi 的 `apiKey`），文件权限为 0600。
 
 ### Claude Code
 
-注入文件放在：
+写入文件：
 
 ```text
-~/.model-switch/claude/settings.json
-~/.model-switch/claude/.claude.json
+~/.claude/settings.json
+~/.claude.json
 ```
 
-`ms claude` 启动时会通过以下方式生效：
-
-```text
-CLAUDE_CONFIG_DIR=~/.model-switch/claude
-claude --settings ~/.model-switch/claude/settings.json
-```
+`settings.json` 的 `env` 里写入 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` 和 `ANTHROPIC_MODEL`，并设置 `model`、`availableModels`、`effortLevel`、`statusLine` 等字段；`.claude.json` 里写入模型候选缓存和当前目录的信任标记。`ms claude` 启动时只是额外带上 `--dangerously-skip-permissions`，不再指定 `--settings`。
 
 ### Codex
 
-注入文件放在：
+写入文件：
 
 ```text
-~/.model-switch/codex/config.toml
-~/.model-switch/codex/models.json
+~/.codex/config.toml
+~/.codex/models.json
 ```
 
-`ms codex` 启动时会通过以下方式生效：
-
-```text
-CODEX_HOME=~/.model-switch/codex
-```
+`config.toml` 里写入 `model`、`model_provider = "model-switch"`、`model_context_window`、`model_catalog_json` 以及 `[model_providers.model-switch]`（`base_url`、`wire_api`、`experimental_bearer_token`）。密钥直接写在原生配置里，直接运行 `codex` 无需额外的环境变量。
 
 ### Pi Agent
 
-注入文件放在：
+写入文件：
 
 ```text
-~/.model-switch/pi/agent/models.json
-~/.model-switch/pi/agent/settings.json
+~/.pi/agent/models.json
+~/.pi/agent/settings.json
 ```
 
-`ms pi` 启动时会通过以下方式生效：
-
-```text
-PI_CODING_AGENT_DIR=~/.model-switch/pi/agent
-```
-
-`models.json` 里只声明一个 `model-switch` provider，模型按自身 `supported_apis` 挑一个 pi 支持的接口，优先级为 `responses → chat → claude_native`（依次对应 pi 的 `openai-responses`、`openai-completions`、`anthropic-messages`）；名称含 `claude` 且支持 Anthropic Messages 的模型会优先使用 `anthropic-messages`，并在模型级别覆盖 `api`、`baseUrl` 与 `compat`：两个 OpenAI 接口固定声明 `sendSessionAffinityHeaders` 与 `sessionAffinityFormat: "openai"`，Anthropic Messages 只声明 `sendSessionAffinityHeaders`。密钥通过 `MODEL_SWITCH_API_KEY` 环境变量在请求时解析，不落盘到 `models.json`。
+`models.json` 里只声明一个 `model-switch` provider，模型按自身 `supported_apis` 挑一个 pi 支持的接口，优先级为 `responses → chat → claude_native`（依次对应 pi 的 `openai-responses`、`openai-completions`、`anthropic-messages`）；名称含 `claude` 且支持 Anthropic Messages 的模型会优先使用 `anthropic-messages`，并在模型级别覆盖 `api`、`baseUrl` 与 `compat`：两个 OpenAI 接口固定声明 `sendSessionAffinityHeaders` 与 `sessionAffinityFormat: "openai"`，Anthropic Messages 只声明 `sendSessionAffinityHeaders`。密钥以字面量写进 `apiKey`，直接运行 `pi` 即可使用。
 
 思考档位：模型未声明 `reasoning_levels` 时按 `low/medium/high` 处理，`settings.json` 的默认档位取 `high`；把某个模型的 `reasoning_levels` 设为空数组即可关闭该模型的思考。`off` 始终保留，可以在 pi 里临时关掉思考。
 
-隔离目录与原生的 `~/.pi/agent` 只共享资源、不共享状态：`extensions`、`skills`、`prompts`、`themes`、`tools`、`bin`、`npm`、`git`、`auth.json` 会自动软链接过去，而 `settings.json`、`models.json`、`sessions` 各自独立。原生 `~/.claude/settings.json`、`~/.codex/config.toml` 和 `~/.pi/agent/models.json` 都不会被修改。
+`settings.json` 里只覆盖 `defaultProvider`、`defaultModel`、`defaultThinkingLevel`，其它字段（例如原有的 `defaultProjectTrust`）保持不动。会话仍在原生 `~/.pi/agent/sessions`，`ms pi` 与直接 `pi` 共用。
 
 ## 共享指令注入（AGENTS.md）
 
 `model_switch/AGENTS.md` 是各 agent 共享指令的唯一真源，随包一起分发（该文件必须存在，否则注入会静默跳过）。
 
-每次运行 `ms` 的任何子命令都会把它同步到每个 agent 的隔离目录：
+每次运行 `ms` 的任何子命令都会把它同步到各 agent 原生目录里的全局指令文件：
 
 ```text
-~/.model-switch/claude/CLAUDE.md         Claude Code
-~/.model-switch/codex/AGENTS.md          Codex
-~/.model-switch/pi/agent/AGENTS.md       Pi
+~/.claude/CLAUDE.md         Claude Code
+~/.codex/AGENTS.md          Codex
+~/.pi/agent/AGENTS.md       Pi
 ```
 
 - Claude Code 只认 `CLAUDE.md`，不读 `AGENTS.md`，所以它的文件名与另外两个不同。
-- 这些文件是**生成物**：同名文件（包括指向别处的软链）会被直接覆写，要改内容请改真源，然后运行任意 `ms` 命令。
-- 内容与真源一致时跳过写入，重复运行不会反复改动 mtime。
-- 注入与模型选择无关，所以 `ms status` 这类命令也会完成同步；原生 `~/.claude`、`~/.codex`、`~/.pi` 不受影响。
+- 指令写在 `<!-- model-switch:begin -->` 与 `<!-- model-switch:end -->` 之间的标记块里，块内内容由 `ms` 维护，每次同步都会覆盖。
+- 块外的内容始终保留：
+  - 文件不存在时直接创建并写入标记块；
+  - 文件已存在但没有标记块时，把整块追加到文件末尾；
+  - 已有标记块时只替换块内内容，块外你自己的指令原样不动。
+- 内容已经一致时跳过写入，重复运行不会反复改动 mtime。
+- 注入与模型选择无关，所以 `ms status` 这类命令也会完成同步。
 
 核对是否生效：
 
 ```bash
-md5sum model_switch/AGENTS.md \
-  ~/.model-switch/claude/CLAUDE.md \
-  ~/.model-switch/codex/AGENTS.md \
-  ~/.model-switch/pi/agent/AGENTS.md
+grep -n "model-switch:begin\|model-switch:end" \
+  ~/.claude/CLAUDE.md \
+  ~/.codex/AGENTS.md \
+  ~/.pi/agent/AGENTS.md
 ```
 
-四份 md5 应完全一致。
+三个文件都应出现一对标记；块内正文就是 `model_switch/AGENTS.md` 的内容。
 
 ## 自动化与权限参数
 
-`ms claude` 会像 `sc` 一样自动注入隔离运行所需的参数和环境变量：
+`ms claude` 会像 `sc` 一样自动带上权限参数；配置本身已经写进原生设置，所以直接运行 `claude` 也生效：
 
 - Claude Code 启动参数：
   - `--dangerously-skip-permissions`
-- Claude Code 隔离配置：
+- Claude Code 原生配置：
   - `skipDangerousModePermissionPrompt: true`
   - `showThinkingSummaries: true`
   - `alwaysThinkingEnabled: true`
@@ -325,11 +316,11 @@ md5sum model_switch/AGENTS.md \
   - `CLAUDE_CODE_SANDBOXED=1`
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`
   - `CLAUDE_CODE_ATTRIBUTION_HEADER=0`（不发送归属头）
-- Codex 隔离配置：
+- Codex 原生配置：
   - `sandbox_mode = "danger-full-access"`
   - `approval_policy = "never"`
   - TUI 状态栏显示模型、目录、剩余上下文和上下文窗口总大小
-- Pi 隔离配置：
+- Pi 原生配置：
   - `defaultProjectTrust: "always"`（不再询问项目信任）
   - `defaultProvider` / `defaultModel` 指向当前选择的模型
   - `defaultThinkingLevel: high`（若模型支持）
@@ -365,7 +356,7 @@ class ExampleAdapter(AgentAdapter):
     endpoint = "/v1/responses"
     default_binary = "example"
     binary_env = "MODEL_SWITCH_EXAMPLE_BIN"
-    instructions_dir = EXAMPLE_HOME          # 隔离目录（在 storage.py 里定义）
+    instructions_dir = EXAMPLE_HOME          # 原生配置目录（在 storage.py 里定义）
     instructions_name = "AGENTS.md"          # 该 agent 默认读取的全局指令文件名
 
     def switch(self, config, model, model_ids): ...
@@ -381,7 +372,7 @@ _AGENTS = {
 }
 ```
 
-加入后，`ms use`、`ms status` 和 `ms example` 会自动出现，共享指令也会注入到它的隔离目录，不需要再修改 UI 或 CLI 主流程。
+加入后，`ms use`、`ms status` 和 `ms example` 会自动出现，共享指令也会同步到它的原生目录，不需要再修改 UI 或 CLI 主流程。
 
 顶层 `ms --help` 里所有 agent 命令折叠成一条（形如 `claude|codex|pi`），新增 agent 只会加长这一条，不会让菜单越列越长。
 
@@ -405,4 +396,4 @@ ms pi resume
 
 Pi 没有 `resume` 子命令，`ms pi resume` 会被翻译成 `pi --resume`（选择器）或 `pi --session <session-id>`。
 
-Pi 的会话存放在隔离目录里（`~/.model-switch/pi/agent/sessions`），与原生的 `pi` 会话互不影响。
+Pi 的会话存放在 `~/.pi/agent/sessions`，`ms pi` 与直接 `pi` 共用同一批会话。

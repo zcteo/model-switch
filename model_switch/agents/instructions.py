@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 
 # importlib.resources.files（以及 pathlib 风格 API）是 Python 3.9+ 才有的；
@@ -28,6 +27,11 @@ from .registry import list_agents
 INSTRUCTIONS_RESOURCE = "AGENTS.md"
 PACKAGE = "model_switch"
 
+# 追加到目标文件里的标记块；块内内容由 ms 维护，块外是用户自己的内容。
+BLOCK_BEGIN = "<!-- model-switch:begin -->"
+BLOCK_END = "<!-- model-switch:end -->"
+BLOCK_NOTE = "<!-- 本块由 ms 自动维护，块内内容会在下次运行 ms 时被覆盖 -->"
+
 
 def source_text() -> str | None:
     """读取包内共享指令；包被裁剪掉该文件时返回 None。"""
@@ -37,35 +41,56 @@ def source_text() -> str | None:
         return None
 
 
-def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _block(text: str) -> str:
+    body = text.strip("\n")
+    return f"{BLOCK_BEGIN}\n{BLOCK_NOTE}\n\n{body}\n{BLOCK_END}\n"
 
 
-def _file_digest(path: Path) -> str | None:
-    try:
-        return _digest(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return None
+def _merge(existing: str, block: str) -> str:
+    """把标记块替换进已有内容；没有标记块时追加到末尾。"""
+    begin = existing.find(BLOCK_BEGIN)
+    if begin != -1:
+        end = existing.find(BLOCK_END, begin)
+        end = len(existing) if end == -1 else end + len(BLOCK_END)
+        head, tail = existing[:begin], existing[end:]
+        # 统一块前后的空行分隔，保证重复同步得到逐字节一致的结果。
+        head = head.rstrip("\n") + "\n\n" if head.strip() else ""
+        tail = "\n\n" + tail.lstrip("\n") if tail.strip() else ""
+        return head + block + tail
+
+    if not existing.strip():
+        return block
+    return existing.rstrip("\n") + "\n\n" + block
 
 
 def sync_agent_instructions() -> list[Path]:
-    """把共享指令写进每个 agent 的隔离目录，返回本次实际写入的文件。
+    """把共享指令同步进各 agent 原生目录的全局指令文件，返回本次写入的文件。
 
-    隔离目录归 model-switch 所有，因此同名文件（含指向别处的软链）一律覆写，
-    内容已一致的普通文件则跳过，保证重复运行不会反复改动 mtime。
+    已有内容不会被丢弃：指令放在 `<!-- model-switch:begin/end -->` 标记块里，
+    已有标记块时只替换块内容，没有标记块时追加到文件末尾。
     """
     text = source_text()
     if text is None:
         return []
 
-    digest = _digest(text)
+    block = _block(text)
     written: list[Path] = []
     for adapter in list_agents():
         target = adapter.instructions_path()
         if target is None:
             continue
-        if not target.is_symlink() and _file_digest(target) == digest:
+        if target.is_symlink():
+            # 保留软链本身，写入它指向的真实文件。
+            target = target.resolve()
+        try:
+            existing = target.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            existing = ""
+        except (OSError, UnicodeDecodeError):
             continue
-        atomic_write(target, text)
+        merged = _merge(existing, block)
+        if merged == existing:
+            continue
+        atomic_write(target, merged)
         written.append(target)
     return written

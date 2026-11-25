@@ -1,15 +1,13 @@
 """跨平台差异的集中封装。
 
 项目原本只跑在 Linux 上，这里把 Windows 与 POSIX 的分叉收在一处：
-权限判断、命令行拆分/拼接、原生资源链接、以及 npm 生成的 .cmd 启动。
+权限判断、命令行拆分/拼接、原子替换文件、以及 npm 生成的 .cmd 启动。
 """
 
 from __future__ import annotations
 
 import os
 import shlex
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -51,38 +49,6 @@ def split_command(value: str) -> list[str]:
         else part
         for part in parts
     ]
-
-
-def link_or_copy(source: Path, target: Path) -> bool:
-    """把原生资源接入隔离目录，成功返回 True。
-
-    优先软链。Windows 普通用户未开启开发者模式时无法创建软链：
-    目录退回 junction（无需特权），文件退回复制一份。目录连 junction
-    也创建失败时放弃链接，避免把体积很大的 npm/ 等目录整份复制。
-    """
-    try:
-        target.symlink_to(source, target_is_directory=source.is_dir())
-        return True
-    except OSError:
-        pass
-
-    if IS_WINDOWS and source.is_dir():
-        try:
-            import _winapi
-
-            _winapi.CreateJunction(str(source), str(target))
-            return True
-        except (ImportError, OSError):
-            return False
-
-    try:
-        if source.is_dir():
-            shutil.copytree(source, target)
-        else:
-            shutil.copy2(source, target)
-        return True
-    except OSError:
-        return False
 
 
 def enable_windows_ansi() -> None:

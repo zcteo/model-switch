@@ -50,7 +50,7 @@ def selected_model_id(agent_id: str) -> str:
 
 
 def refresh_agent_config(agent_id: str) -> dict[str, Any]:
-    """Refresh isolated config for the currently selected agent model."""
+    """Refresh the native config for the currently selected agent model."""
     config = load_config()
     if not config.get("base_url") or not config.get("api_key"):
         raise SystemExit("后端未配置；请运行：ms config --base-url https://... --api-key sk-...")

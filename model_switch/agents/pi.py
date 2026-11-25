@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 from typing import Any
 
-from ..compat import link_or_copy
 from ..core import (
     DEFAULT_CONTEXT_WINDOW,
     anthropic_base_url,
@@ -45,38 +43,12 @@ PI_THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max")
 DEFAULT_MAX_TOKENS = 32768
 
 PROVIDER_ID = "model-switch"
-API_KEY_ENV = "MODEL_SWITCH_API_KEY"
-
-# 这些是 pi 原生 agent 目录里的用户资源，链接过来后 ms pi 仍能用到既有扩展、
-# 技能、主题与登录凭据；settings.json / models.json / sessions 保持隔离。
-PI_LINKED_ENTRIES = (
-    "extensions",
-    "skills",
-    "prompts",
-    "themes",
-    "tools",
-    "bin",
-    "npm",
-    "git",
-    "auth.json",
-)
 
 PI_DEFAULT_ENV = {
     # 与 Claude/Codex 一致：只保留必要流量，不做版本检查与遥测上报。
     "PI_SKIP_VERSION_CHECK": "1",
     "PI_TELEMETRY": "0",
 }
-
-
-def _ensure_pi_links() -> None:
-    """Link the user's native pi resources into the isolated agent directory."""
-    native_dir = Path.home() / ".pi" / "agent"
-    for name in PI_LINKED_ENTRIES:
-        source = native_dir / name
-        target = PI_AGENT_HOME / name
-        if not source.exists() or target.exists():
-            continue
-        link_or_copy(source, target)
 
 
 def _pick_api(model: dict[str, Any]) -> tuple[str, str] | None:
@@ -134,12 +106,10 @@ class PiAdapter(AgentAdapter):
             + " 中的任何接口，已保持当前模型"
         )
 
-    def _runtime_env(self, config: dict[str, Any]) -> dict[str, str]:
-        return {
-            "PI_CODING_AGENT_DIR": str(PI_AGENT_HOME),
-            API_KEY_ENV: config.get("api_key", ""),
-            **PI_DEFAULT_ENV,
-        }
+    def _runtime_env(self) -> dict[str, str]:
+        # PI_CODING_AGENT_DIR 不再改写：直接使用原生 ~/.pi/agent
+        # （或用户已 export 的 PI_CODING_AGENT_DIR）。
+        return dict(PI_DEFAULT_ENV)
 
     def _models_payload(self, config: dict[str, Any], model_ids: list[str]) -> dict[str, Any]:
         by_id = {m.get("id"): m for m in load_models()}
@@ -186,7 +156,7 @@ class PiAdapter(AgentAdapter):
                 PROVIDER_ID: {
                     "name": PROVIDER_ID,
                     "baseUrl": openai_base,
-                    "apiKey": f"${API_KEY_ENV}",
+                    "apiKey": config.get("api_key", ""),
                     "authHeader": True,
                     "api": "openai-responses",
                     "models": models,
@@ -201,7 +171,6 @@ class PiAdapter(AgentAdapter):
         model_ids: list[str],
     ) -> None:
         PI_AGENT_HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
-        _ensure_pi_links()
         write_json(PI_MODELS, self._models_payload(config, model_ids))
 
         settings = read_json(PI_SETTINGS, {}) or {}
@@ -226,7 +195,7 @@ class PiAdapter(AgentAdapter):
         return LaunchPlan(
             binary=binary,
             args=self._normalize_resume(passthrough_args),
-            env=self._runtime_env(config),
+            env=self._runtime_env(),
         )
 
     @staticmethod

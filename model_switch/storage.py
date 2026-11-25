@@ -8,18 +8,30 @@ from typing import Any
 
 from .compat import replace_file
 
+# model-switch 自身的后端配置与模型缓存。
 HOME = Path(os.environ.get("MODEL_SWITCH_HOME", Path.home() / ".model-switch"))
 CONFIG_FILE = HOME / "config.json"
 MODELS_FILE = HOME / "models.json"
-CODEX_HOME = HOME / "codex"
+
+# 各 agent 的原生配置目录：ms 直接读写它们，不再另外维护一套隔离目录。
+# 环境变量优先，与 agent 自身的解析规则保持一致（用户 export 过这些变量时，
+# 子进程读到的也是同一份配置）。
+CODEX_HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 CODEX_CATALOG = CODEX_HOME / "models.json"
 CODEX_CONFIG = CODEX_HOME / "config.toml"
-CLAUDE_HOME = HOME / "claude"
+
+CLAUDE_HOME = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 CLAUDE_SETTINGS = CLAUDE_HOME / "settings.json"
 CLAUDE_STATUSLINE = CLAUDE_HOME / "statusline.py"
-CLAUDE_JSON = CLAUDE_HOME / ".claude.json"
-PI_HOME = HOME / "pi"
-PI_AGENT_HOME = PI_HOME / "agent"
+# 未设置 CLAUDE_CONFIG_DIR 时，Claude Code 把 .claude.json 放在家目录。
+CLAUDE_JSON = (
+    CLAUDE_HOME / ".claude.json"
+    if os.environ.get("CLAUDE_CONFIG_DIR")
+    else Path.home() / ".claude.json"
+)
+
+PI_HOME = Path.home() / ".pi"
+PI_AGENT_HOME = Path(os.environ.get("PI_CODING_AGENT_DIR") or PI_HOME / "agent")
 PI_MODELS = PI_AGENT_HOME / "models.json"
 PI_SETTINGS = PI_AGENT_HOME / "settings.json"
 

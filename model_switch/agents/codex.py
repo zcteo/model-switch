@@ -128,12 +128,6 @@ class CodexAdapter(AgentAdapter):
     instructions_dir = CODEX_HOME
     instructions_name = "AGENTS.md"
 
-    def _runtime_env(self, config: dict[str, Any]) -> dict[str, str]:
-        return {
-            "CODEX_HOME": str(CODEX_HOME),
-            "MODEL_SWITCH_API_KEY": config.get("api_key", ""),
-        }
-
     def switch(
         self,
         config: dict[str, Any],
@@ -163,11 +157,12 @@ class CodexAdapter(AgentAdapter):
             tui["status_line"] = list(DEFAULT_STATUS_LINE)
         data["tui"] = tui
         providers = data.get("model_providers") or {}
+        # 直接把密钥写进原生 config.toml，这样之后不带 ms 直接运行 codex 也能用。
         providers["model-switch"] = {
             "name": "model-switch",
             "base_url": base,
-            "env_key": "MODEL_SWITCH_API_KEY",
             "wire_api": "responses",
+            "experimental_bearer_token": config.get("api_key", ""),
         }
         data["model_providers"] = providers
         atomic_write(CODEX_CONFIG, dump_toml(data))
@@ -179,10 +174,9 @@ class CodexAdapter(AgentAdapter):
         passthrough_args: list[str],
     ) -> LaunchPlan:
         binary = os.environ.get(self.binary_env, self.default_binary)
-        # 显式锁死模型：Codex 会把 cwd 所在目录的配置当项目级配置加载，
-        # 例如在 home 目录启动时 ~/.codex/config.toml 里的 model 会覆盖
-        # ms 写入的 CODEX_HOME/config.toml。用 --model 命令行参数兜底，
+        # 显式锁死模型：Codex 还会加载 cwd 的项目级配置，项目里的 model
+        # 可能覆盖 ms 写进 config.toml 的选择。用 --model 命令行参数兜底，
         # 换启动目录也不会失效；不用 -c 是因为配置覆盖会强制 embedded
         # 模式，从而弹出 “Running without the shared background server” 警告。
         args = ["--model", model["id"], *passthrough_args]
-        return LaunchPlan(binary=binary, args=args, env=self._runtime_env(config))
+        return LaunchPlan(binary=binary, args=args)

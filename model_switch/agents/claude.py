@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ..compat import agent_shell_command, is_root, link_or_copy
+from ..compat import agent_shell_command, is_root
 from ..core import anthropic_base_url, default_reasoning_level
 from ..storage import (
     CLAUDE_HOME,
@@ -40,24 +40,6 @@ CLAUDE_SUBCOMMANDS = {
     "plugin",
     "plugins",
 }
-
-
-def _copy_claude_base_if_needed(path: Path, native_path: Path) -> dict[str, Any]:
-    data = read_json(path, None)
-    if data is not None:
-        return data
-    return read_json(native_path, {}) or {}
-
-
-def _ensure_claude_links() -> None:
-    CLAUDE_HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
-    native_dir = Path.home() / ".claude"
-    for name in ("projects", "plugins", "todos", "shell-snapshots", "statsig"):
-        source = native_dir / name
-        target = CLAUDE_HOME / name
-        if not source.exists() or target.exists():
-            continue
-        link_or_copy(source, target)
 
 
 def _claude_statusline() -> dict[str, Any]:
@@ -101,7 +83,6 @@ class ClaudeAdapter(AgentAdapter):
 
     def _runtime_env(self, config: dict[str, Any], model: dict[str, Any]) -> dict[str, str]:
         env = {
-            "CLAUDE_CONFIG_DIR": str(CLAUDE_HOME),
             "ANTHROPIC_BASE_URL": anthropic_base_url(config),
             "ANTHROPIC_AUTH_TOKEN": config.get("api_key", ""),
             "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(model.get("context_window", 1_000_000)),
@@ -121,10 +102,7 @@ class ClaudeAdapter(AgentAdapter):
         model: dict[str, Any],
         model_ids: list[str],
     ) -> None:
-        _ensure_claude_links()
-        native_settings = Path.home() / ".claude" / "settings.json"
-        native_json = Path.home() / ".claude.json"
-        settings = _copy_claude_base_if_needed(CLAUDE_SETTINGS, native_settings)
+        settings = read_json(CLAUDE_SETTINGS, {}) or {}
 
         env = dict(settings.get("env") or {})
         env.update(self._runtime_env(config, model))
@@ -140,7 +118,7 @@ class ClaudeAdapter(AgentAdapter):
         atomic_write(CLAUDE_SETTINGS, json.dumps(settings, ensure_ascii=False, indent=2) + "\n")
 
         by_id = {m.get("id"): m for m in load_models()}
-        claude_json = _copy_claude_base_if_needed(CLAUDE_JSON, native_json)
+        claude_json = read_json(CLAUDE_JSON, {}) or {}
         claude_json["additionalModelOptionsCache"] = [
             {
                 "value": model_id,
@@ -165,14 +143,14 @@ class ClaudeAdapter(AgentAdapter):
         passthrough_args: list[str],
     ) -> LaunchPlan:
         binary = os.environ.get(self.binary_env, self.default_binary)
-        passthrough_args = self._normalize_resume(passthrough_args)
-        args = ["--settings", str(CLAUDE_SETTINGS), *passthrough_args]
+        # 配置直接写进原生 settings.json，不再需要 --settings 指向别的目录。
+        args = self._normalize_resume(passthrough_args)
         if (
             not is_root()
-            and not self._is_managed_subcommand(passthrough_args)
-            and "--dangerously-skip-permissions" not in passthrough_args
+            and not self._is_managed_subcommand(args)
+            and "--dangerously-skip-permissions" not in args
         ):
-            args.insert(2, "--dangerously-skip-permissions")
+            args.insert(0, "--dangerously-skip-permissions")
         return LaunchPlan(binary=binary, args=args, env=self._runtime_env(config, model))
 
     @staticmethod

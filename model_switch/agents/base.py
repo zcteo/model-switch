@@ -22,7 +22,7 @@ class AgentAdapter(ABC):
     endpoint: str
     default_binary: str
     binary_env: str
-    # 隔离目录里承载共享指令的文件（agent 启动时默认读取的全局指令文件）。
+    # agent 原生目录里承载共享指令的文件（agent 启动时默认读取的全局指令文件）。
     instructions_dir: Path
     instructions_name: str = "AGENTS.md"
 
@@ -45,7 +45,7 @@ class AgentAdapter(ABC):
         model: dict[str, Any],
         model_ids: list[str],
     ) -> None:
-        """Write isolated config for the selected model."""
+        """Write the native config for the selected model."""
 
     @abstractmethod
     def launch(
