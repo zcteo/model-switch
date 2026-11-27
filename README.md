@@ -148,7 +148,7 @@ Windows 10 / 11 与 Linux 共用同一套代码，平台差异集中处理在 `m
 - **启动 agent**：npm 全局安装的 `claude` / `codex` 实际是 `.cmd` 包装，`CreateProcess` 不能直接执行，`ms` 会通过 `cmd.exe /d /c call ...` 启动；原生 `.exe` 安装包不受影响。用 `MODEL_SWITCH_CLAUDE_BIN` 等环境变量指定可执行文件时，同样支持完整路径。
 - **配置文件替换**：Windows 上目标文件可能正被运行中的 agent 打开，`ms` 写入时会短暂重试 `os.replace`，避免偶发的 `PermissionError`。
 - **编辑器**：`ms model edit` 在 Windows 上默认用 `notepad`；设置了 `EDITOR` 时按 Windows 命令行规则拆分，支持 `"C:\Program Files\...\code.exe" -w` 这类写法，也支持 `.cmd` 包装。
-- **状态栏**：Claude Code 的 `statusLine` 命令按平台规则加引号；Windows 上路径转正斜杠并加双引号，Git Bash / cmd 都能执行。状态栏脚本的 stdin/stdout 固定 UTF-8，中文路径不会乱码。
+- **状态栏**：Claude Code 的 `statusLine` 命令按平台规则加引号；Windows 上路径转正斜杠并加双引号，Git Bash / cmd 都能执行。状态栏脚本的 stdin/stdout 固定 UTF-8，中文路径不会乱码。不设置 `refreshInterval`，状态栏按事件刷新（消息、token 变化时），不再每秒拉起一个 Python 进程。
 - **输出编码**：控制台重定向到文件/管道时，`✔`、`⚠` 等符号无法用本地代码页表示会自动替换，不会因为编码错误中断命令。
 
 核对共享指令注入时，PowerShell 可用：
@@ -316,6 +316,7 @@ grep -n "model-switch:begin\|model-switch:end" \
   - `CLAUDE_CODE_SANDBOXED=1`
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`
   - `CLAUDE_CODE_ATTRIBUTION_HEADER=0`（不发送归属头）
+  - `CLAUDE_CODE_USE_POWERSHELL_TOOL=1`（启用 PowerShell 工具）
 - Codex 原生配置：
   - `sandbox_mode = "danger-full-access"`
   - `approval_policy = "never"`

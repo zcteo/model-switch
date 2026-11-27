@@ -26,6 +26,7 @@ CLAUDE_DEFAULT_ENV = {
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "DISABLE_AUTOUPDATER": "1",
     "CLAUDE_CODE_HARBOR_KITE": "1",
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL": "1",
 }
 
 CLAUDE_SUBCOMMANDS = {
@@ -48,7 +49,8 @@ def _claude_statusline() -> dict[str, Any]:
         "type": "command",
         # Windows 上 Claude Code 用 Git Bash 执行，命令里用正斜杠路径。
         "command": agent_shell_command([sys.executable, str(script)]),
-        "refreshInterval": 1,
+        # 不设置 refreshInterval：仅在事件（消息更新、token 变化等）时刷新，
+        # 避免每秒起一个 Python 进程。
         "padding": 0,
     }
 
