@@ -151,6 +151,10 @@ class CodexAdapter(AgentAdapter):
         data["openai_base_url"] = base
         data.setdefault("sandbox_mode", "danger-full-access")
         data.setdefault("approval_policy", "never")
+        # 禁止 Codex 自动启动共享后台服务，兼容未完整安装 daemon 的 standalone CLI。
+        features = data.get("features") or {}
+        features["daemon_auto_start"] = False
+        data["features"] = features
         tui = dict(data.get("tui") or {})
         status_line = tui.get("status_line")
         if status_line is None or status_line == LEGACY_STATUS_LINE:

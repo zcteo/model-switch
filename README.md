@@ -253,7 +253,7 @@ ms use kimi-k3      # 按模型 id 切换
 ~/.codex/models.json
 ```
 
-`config.toml` 里写入 `model`、`model_provider = "model-switch"`、`model_context_window`、`model_catalog_json` 以及 `[model_providers.model-switch]`（`base_url`、`wire_api`、`experimental_bearer_token`）。密钥直接写在原生配置里，直接运行 `codex` 无需额外的环境变量。
+`config.toml` 里写入 `model`、`model_provider = "model-switch"`、`model_context_window`、`model_catalog_json` 以及 `[model_providers.model-switch]`（`base_url`、`wire_api`、`experimental_bearer_token`），并设置 `[features] daemon_auto_start = false`，避免 Codex 自动启动共享后台 daemon（未完整安装 daemon 的 standalone CLI 会因此启动失败）。密钥直接写在原生配置里，直接运行 `codex` 无需额外的环境变量。
 
 ### Pi Agent
 
@@ -320,6 +320,7 @@ grep -n "model-switch:begin\|model-switch:end" \
 - Codex 原生配置：
   - `sandbox_mode = "danger-full-access"`
   - `approval_policy = "never"`
+  - `features.daemon_auto_start = false`（禁止自动启动共享后台 daemon）
   - TUI 状态栏显示模型、目录、剩余上下文和上下文窗口总大小
 - Pi 原生配置：
   - `defaultProjectTrust: "always"`（不再询问项目信任）
