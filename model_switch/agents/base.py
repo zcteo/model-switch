@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +29,10 @@ class AgentAdapter(ABC):
 
     def instructions_path(self) -> Path | None:
         return self.instructions_dir / self.instructions_name
+
+    def binary_path(self) -> str:
+        """可执行文件路径，允许用环境变量覆盖。"""
+        return os.environ.get(self.binary_env, self.default_binary)
 
     def supports(self, model: dict[str, Any]) -> bool:
         return self.required_api in model.get("supported_apis", [])

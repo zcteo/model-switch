@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
 from ..core import (
     DEFAULT_CONTEXT_WINDOW,
     anthropic_base_url,
+    default_reasoning_level,
     openai_base_url,
+    reasoning_levels,
 )
 from ..storage import (
     PI_AGENT_HOME,
@@ -38,7 +39,6 @@ ANTHROPIC_COMPAT = {
     "sendSessionAffinityHeaders": True,
 }
 
-DEFAULT_REASONING_LEVELS = ["low", "medium", "high"]
 PI_THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max")
 DEFAULT_MAX_TOKENS = 32768
 
@@ -64,25 +64,12 @@ def _pick_api(model: dict[str, Any]) -> tuple[str, str] | None:
     return None
 
 
-def _reasoning_levels(model: dict[str, Any]) -> list[str]:
-    levels = model.get("reasoning_levels")
-    if levels is None:
-        return list(DEFAULT_REASONING_LEVELS)
-    return [str(level) for level in levels]
-
-
 def _thinking_level_map(levels: list[str]) -> dict[str, str | None]:
     """把 pi 的 thinking level 映射到上游取值，未声明的档位标记为不支持。
 
     `off` 故意不写进映射表：留空表示沿用 pi 默认行为，用户随时可以关闭思考。
     """
     return {level: (level if level in levels else None) for level in PI_THINKING_LEVELS}
-
-
-def _default_thinking_level(levels: list[str]) -> str:
-    if "high" in levels:
-        return "high"
-    return levels[-1] if levels else "high"
 
 
 class PiAdapter(AgentAdapter):
@@ -145,10 +132,9 @@ class PiAdapter(AgentAdapter):
                 "contextWindow": context_window,
                 "maxTokens": min(int(model.get("max_tokens") or DEFAULT_MAX_TOKENS), context_window),
             }
-            levels = _reasoning_levels(model)
-            if levels:
-                entry["reasoning"] = True
-                entry["thinkingLevelMap"] = _thinking_level_map(levels)
+            levels = reasoning_levels(model)
+            entry["reasoning"] = True
+            entry["thinkingLevelMap"] = _thinking_level_map(levels)
             models.append(entry)
 
         return {
@@ -176,11 +162,7 @@ class PiAdapter(AgentAdapter):
         settings = read_json(PI_SETTINGS, {}) or {}
         settings["defaultProvider"] = PROVIDER_ID
         settings["defaultModel"] = model["id"]
-        levels = _reasoning_levels(model)
-        if levels:
-            settings["defaultThinkingLevel"] = _default_thinking_level(levels)
-        else:
-            settings.pop("defaultThinkingLevel", None)
+        settings["defaultThinkingLevel"] = default_reasoning_level(model)
         # 与其它 agent 对齐：不再为项目级信任弹窗，直接信任项目本地资源。
         settings.setdefault("defaultProjectTrust", "always")
         atomic_write(PI_SETTINGS, json.dumps(settings, ensure_ascii=False, indent=2) + "\n")
@@ -191,7 +173,7 @@ class PiAdapter(AgentAdapter):
         model: dict[str, Any],
         passthrough_args: list[str],
     ) -> LaunchPlan:
-        binary = os.environ.get(self.binary_env, self.default_binary)
+        binary = self.binary_path()
         return LaunchPlan(
             binary=binary,
             args=self._normalize_resume(passthrough_args),

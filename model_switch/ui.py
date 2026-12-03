@@ -3,7 +3,6 @@ from __future__ import annotations
 import locale
 import os
 import sys
-import unicodedata
 from typing import Any
 
 if os.name == "nt":  # Windows：控制台按键走 msvcrt，没有 termios/select
@@ -19,16 +18,9 @@ from .agents import (
     get_agent,
     switch_model,
 )
-from .compat import enable_windows_ansi
+from .compat import display_width, enable_windows_ansi
+from .core import require_config
 from .storage import load_config, load_models
-
-
-def _mask(value: str | None) -> str:
-    if not value:
-        return "-"
-    if len(value) <= 10:
-        return "***"
-    return f"{value[:4]}...{value[-4:]}"
 
 
 def _model_by_id(model_id: str | None) -> dict[str, Any] | None:
@@ -53,7 +45,7 @@ def print_status_table() -> None:
     print("│")
     print("│  Agent              Current model        Context")
     print("│  -----------------  ------------------  ---------")
-    for agent in get_agent_choices():
+    for agent in agent_choices():
         model_id = agents.get(agent[0], "-")
         model = _model_by_id(model_id)
         print(f"│  {agent[1]:<18}  {model_id:<20}  {_context_label(model)}")
@@ -75,20 +67,13 @@ def _terminal_width() -> int:
         return 80
 
 
-def _display_width(text: str) -> int:
-    return sum(
-        2 if unicodedata.east_asian_width(char) in ("F", "W") else 1
-        for char in text
-    )
-
-
 def _truncate(text: str, width: int) -> str:
     if width <= 0:
         return ""
     result = ""
     result_width = 0
     for char in text:
-        char_width = 2 if unicodedata.east_asian_width(char) in ("F", "W") else 1
+        char_width = display_width(char)
         if result_width + char_width > width - 1:
             return result + "…"
         result += char
@@ -249,20 +234,14 @@ def select_many(title: str, rows: list[str], selected_indexes: set[int], footer:
         _restore_terminal(fd, saved)
 
 
-def get_agent_choices() -> list[tuple[str, str]]:
-    return agent_choices()
-
-
 def interactive_config() -> None:
     locale.setlocale(locale.LC_ALL, "")
     if not load_models():
         raise SystemExit("本地没有模型；请先运行：ms fetch")
-    config = load_config()
-    if not config.get("base_url") or not config.get("api_key"):
-        raise SystemExit("后端未配置；请运行：ms config --base-url https://... --api-key sk-...")
+    config = require_config()
 
     print_status_table()
-    choices = get_agent_choices()
+    choices = agent_choices()
     labels = [label for _, label in choices]
     configured = config.get("agents", {})
     defaults = {i for i, (agent_id, _) in enumerate(choices) if agent_id in configured}

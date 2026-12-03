@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
 try:
@@ -12,7 +11,12 @@ except ImportError:  # Python < 3.11
     except ImportError:
         tomllib = None
 
-from ..core import openai_base_url, default_reasoning_level
+from ..core import (
+    DEFAULT_CONTEXT_WINDOW,
+    default_reasoning_level,
+    openai_base_url,
+    reasoning_levels,
+)
 from ..storage import (
     CODEX_CATALOG,
     CODEX_CONFIG,
@@ -88,7 +92,7 @@ def _write_catalog(model_ids: list[str]) -> None:
     models = []
     for model_id in model_ids:
         m = by_id[model_id]
-        levels = m.get("reasoning_levels") or ["low", "medium", "high"]
+        levels = reasoning_levels(m)
         vision = m.get("capabilities", {}).get("vision", True)
         models.append(
             {
@@ -108,8 +112,8 @@ def _write_catalog(model_ids: list[str]) -> None:
                 "truncation_policy": {"mode": "tokens", "limit": 10000},
                 "supports_parallel_tool_calls": m.get("capabilities", {}).get("tool_call", True),
                 "supports_image_detail_original": vision,
-                "context_window": m.get("context_window", 1_000_000),
-                "max_context_window": m.get("context_window", 1_000_000),
+                "context_window": m.get("context_window", DEFAULT_CONTEXT_WINDOW),
+                "max_context_window": m.get("context_window", DEFAULT_CONTEXT_WINDOW),
                 "effective_context_window_percent": 95,
                 "experimental_supported_tools": [],
                 "prefer_websockets": False,
@@ -147,7 +151,7 @@ class CodexAdapter(AgentAdapter):
         data["model"] = model["id"]
         data["model_provider"] = "model-switch"
         data["model_catalog_json"] = str(CODEX_CATALOG)
-        data["model_context_window"] = int(model.get("context_window", 1_000_000))
+        data["model_context_window"] = int(model.get("context_window", DEFAULT_CONTEXT_WINDOW))
         data["openai_base_url"] = base
         data.setdefault("sandbox_mode", "danger-full-access")
         data.setdefault("approval_policy", "never")
@@ -177,7 +181,7 @@ class CodexAdapter(AgentAdapter):
         model: dict[str, Any],
         passthrough_args: list[str],
     ) -> LaunchPlan:
-        binary = os.environ.get(self.binary_env, self.default_binary)
+        binary = self.binary_path()
         # 显式锁死模型：Codex 还会加载 cwd 的项目级配置，项目里的 model
         # 可能覆盖 ms 写进 config.toml 的选择。用 --model 命令行参数兜底，
         # 换启动目录也不会失效；不用 -c 是因为配置覆盖会强制 embedded

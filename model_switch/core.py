@@ -8,6 +8,8 @@ from .storage import find_model, load_config, load_models, save_models
 
 DEFAULT_CONTEXT_WINDOW = 1_000_000
 DEFAULT_SUPPORTED_APIS = ["chat", "responses", "claude_native"]
+# 模型默认声明的思考档位，顺序与上游 effort 取值一致。
+DEFAULT_REASONING_LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 API_MAP = {
     "openai": "chat",
@@ -20,6 +22,14 @@ API_MAP = {
     "anthropic-messages": "claude_native",
     "claude_native": "claude_native",
 }
+
+
+def require_config() -> dict[str, Any]:
+    """读取并校验后端配置，缺失时报统一的提示。"""
+    config = load_config()
+    if not config.get("base_url") or not config.get("api_key"):
+        raise SystemExit("后端未配置；请运行：ms config --base-url https://... --api-key sk-...")
+    return config
 
 
 def backend_url(config: dict[str, Any]) -> str:
@@ -37,10 +47,6 @@ def openai_base_url(config: dict[str, Any]) -> str:
 def anthropic_base_url(config: dict[str, Any]) -> str:
     url = backend_url(config)
     return url[:-3] if url.endswith("/v1") else url
-
-
-def _as_list(value: Any) -> list[str]:
-    return [str(v) for v in value] if isinstance(value, list) else []
 
 
 def _normalize_apis(raw: Any) -> list[str]:
@@ -92,6 +98,14 @@ def normalize_model(raw: dict[str, Any], existing: dict[str, Any] | None = None)
         merged["supported_apis"] = _normalize_apis(raw["openai_api"])
     else:
         merged.setdefault("supported_apis", inferred_supported_apis(model_id))
+
+    # 思考档位：上游返回则覆盖，否则保留本地声明，都没有就写入默认
+    # 这样 fetch 落盘的每条模型记录都显式带着档位，不再依赖读端的隐式回退。
+    raw_levels = raw.get("reasoning_levels")
+    if raw_levels:
+        merged["reasoning_levels"] = [str(level) for level in raw_levels]
+    else:
+        merged.setdefault("reasoning_levels", list(DEFAULT_REASONING_LEVELS))
 
     # Input modality is deliberately not persisted as a list. We only derive
     # the functional vision capability from the backend when it reports it.
@@ -170,8 +184,18 @@ def pick_model(value: str) -> dict[str, Any]:
     return model
 
 
+# 读端的兜底：老文件或手改数据可能没有 reasoning_levels 字段。
+def reasoning_levels(model: dict[str, Any]) -> list[str]:
+    """模型支持的思考档位，未声明或空列表时回退到默认三档。"""
+    levels = [str(level) for level in model.get("reasoning_levels") or []]
+    return levels or list(DEFAULT_REASONING_LEVELS)
+
+
 def default_reasoning_level(model: dict[str, Any]) -> str:
-    levels = model.get("reasoning_levels") or []
+    """默认档位：有 high 取 high，否则取 xhigh，都没有时取最后一档。"""
+    levels = reasoning_levels(model)
     if "high" in levels:
         return "high"
-    return str(levels[-1]) if levels else "high"
+    if "xhigh" in levels:
+        return "xhigh"
+    return levels[-1]

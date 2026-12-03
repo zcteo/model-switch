@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..compat import agent_shell_command, is_root
-from ..core import anthropic_base_url, default_reasoning_level
+from ..core import DEFAULT_CONTEXT_WINDOW, anthropic_base_url, default_reasoning_level
 from ..storage import (
     CLAUDE_HOME,
     CLAUDE_JSON,
@@ -87,7 +87,7 @@ class ClaudeAdapter(AgentAdapter):
         env = {
             "ANTHROPIC_BASE_URL": anthropic_base_url(config),
             "ANTHROPIC_AUTH_TOKEN": config.get("api_key", ""),
-            "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(model.get("context_window", 1_000_000)),
+            "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(model.get("context_window", DEFAULT_CONTEXT_WINDOW)),
         }
         # 显式固定所选模型：ANTHROPIC_MODEL 的优先级高于 settings.json 的
         # model 字段，若不覆盖，shell 里继承下来的 ANTHROPIC_MODEL（例如
@@ -144,7 +144,7 @@ class ClaudeAdapter(AgentAdapter):
         model: dict[str, Any],
         passthrough_args: list[str],
     ) -> LaunchPlan:
-        binary = os.environ.get(self.binary_env, self.default_binary)
+        binary = self.binary_path()
         # 配置直接写进原生 settings.json，不再需要 --settings 指向别的目录。
         args = self._normalize_resume(passthrough_args)
         if (

@@ -10,6 +10,7 @@ import os
 import shlex
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 IS_WINDOWS = os.name == "nt"
@@ -35,6 +36,11 @@ def agent_shell_command(parts: list[str]) -> str:
     if IS_WINDOWS:
         return " ".join(f'"{Path(part).as_posix()}"' for part in parts)
     return " ".join(shlex.quote(part) for part in parts)
+
+
+def display_width(text: str) -> int:
+    """终端显示宽度，东亚全角字符按两格计算。"""
+    return sum(2 if unicodedata.east_asian_width(char) in ("F", "W") else 1 for char in text)
 
 
 def split_command(value: str) -> list[str]:

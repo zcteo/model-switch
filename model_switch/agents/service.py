@@ -2,21 +2,27 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..core import pick_model
+from ..core import pick_model, require_config
 from ..storage import find_model, load_config, load_models, save_config
+from .base import AgentAdapter
 from .registry import get_agent, list_agents
+
+
+def _model_ids_for(adapter: AgentAdapter) -> list[str]:
+    """该 agent 可用的模型 ID 列表（保持 models.json 顺序）。"""
+    return [
+        m.get("id", "")
+        for m in load_models()
+        if m.get("enabled", True) and adapter.supports(m)
+    ]
 
 
 def switch_model(value: str, agent_ids: set[str]) -> dict[str, Any]:
     if not agent_ids:
         raise SystemExit("没有选择 agent")
 
-    config = load_config()
-    if not config.get("base_url") or not config.get("api_key"):
-        raise SystemExit("后端未配置；请运行：ms config --base-url https://... --api-key sk-...")
-
+    config = require_config()
     model = pick_model(value)
-    enabled = [m for m in load_models() if m.get("enabled", True)]
 
     applied: dict[str, str] = {}
     for adapter in list_agents():
@@ -25,8 +31,7 @@ def switch_model(value: str, agent_ids: set[str]) -> dict[str, Any]:
         if not adapter.supports(model):
             print(adapter.unsupported_message(model))
             continue
-        model_ids = [m.get("id", "") for m in enabled if adapter.supports(m)]
-        adapter.switch(config, model, model_ids)
+        adapter.switch(config, model, _model_ids_for(adapter))
         applied[adapter.id] = model["id"]
 
     if not applied:
@@ -51,9 +56,7 @@ def selected_model_id(agent_id: str) -> str:
 
 def refresh_agent_config(agent_id: str) -> dict[str, Any]:
     """Refresh the native config for the currently selected agent model."""
-    config = load_config()
-    if not config.get("base_url") or not config.get("api_key"):
-        raise SystemExit("后端未配置；请运行：ms config --base-url https://... --api-key sk-...")
+    config = require_config()
 
     adapter = get_agent(agent_id)
     model_id = selected_model_id(agent_id)
@@ -63,6 +66,5 @@ def refresh_agent_config(agent_id: str) -> dict[str, Any]:
     if not adapter.supports(model):
         raise SystemExit(f"当前模型 {model_id} 不支持 {adapter.endpoint}")
 
-    enabled = [m for m in load_models() if m.get("enabled", True)]
-    adapter.switch(config, model, [m.get("id", "") for m in enabled if adapter.supports(m)])
+    adapter.switch(config, model, _model_ids_for(adapter))
     return model

@@ -266,7 +266,7 @@ ms use kimi-k3      # 按模型 id 切换
 
 `models.json` 里只声明一个 `model-switch` provider，模型按自身 `supported_apis` 挑一个 pi 支持的接口，优先级为 `responses → chat → claude_native`（依次对应 pi 的 `openai-responses`、`openai-completions`、`anthropic-messages`）；名称含 `claude` 且支持 Anthropic Messages 的模型会优先使用 `anthropic-messages`，并在模型级别覆盖 `api`、`baseUrl` 与 `compat`：两个 OpenAI 接口固定声明 `sendSessionAffinityHeaders` 与 `sessionAffinityFormat: "openai"`，Anthropic Messages 只声明 `sendSessionAffinityHeaders`。密钥以字面量写进 `apiKey`，直接运行 `pi` 即可使用。
 
-思考档位：模型未声明 `reasoning_levels` 时按 `low/medium/high` 处理，`settings.json` 的默认档位取 `high`；把某个模型的 `reasoning_levels` 设为空数组即可关闭该模型的思考。`off` 始终保留，可以在 pi 里临时关掉思考。
+思考档位：`ms fetch` 会把完整的七档 `none/minimal/low/medium/high/xhigh/max` 写进 `~/.model-switch/models.json` 的每条模型记录（上游返回了就以上游为准，已有的本地声明保持不变），所以数据文件里不再有“未声明”的模型。默认档位取 `high`，没有 `high` 时取 `xhigh`，两者都没有时取最后一档；`settings.json` 的 `defaultThinkingLevel` 用同一个规则。要改某模型的档位就用 `ms model set <model> --reasoning ...`。
 
 `settings.json` 里只覆盖 `defaultProvider`、`defaultModel`、`defaultThinkingLevel`，其它字段（例如原有的 `defaultProjectTrust`）保持不动。会话仍在原生 `~/.pi/agent/sessions`，`ms pi` 与直接 `pi` 共用。
 

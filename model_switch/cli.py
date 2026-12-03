@@ -7,7 +7,6 @@ import sys
 import shutil
 import subprocess
 import tempfile
-import unicodedata
 
 from . import __version__
 from .agents import (
@@ -18,7 +17,13 @@ from .agents import (
     switch_model,
     sync_agent_instructions,
 )
-from .compat import DEFAULT_EDITOR, configure_stdio, launch_argv, split_command
+from .compat import (
+    DEFAULT_EDITOR,
+    configure_stdio,
+    display_width,
+    launch_argv,
+    split_command,
+)
 from .core import backend_url, fetch_models, pick_model
 from .storage import ensure_home, load_config, load_models, save_config, save_models
 
@@ -51,13 +56,8 @@ def mask(value: str | None) -> str:
     return f"{value[:4]}...{value[-4:]}"
 
 
-def _display_width(value: str) -> int:
-    """Terminal display width, treating East Asian characters as two cells."""
-    return sum(2 if unicodedata.east_asian_width(char) in ("F", "W") else 1 for char in value)
-
-
 def _pad(value: str, width: int) -> str:
-    return value + " " * max(0, width - _display_width(value))
+    return value + " " * max(0, width - display_width(value))
 
 
 def cmd_config(args: argparse.Namespace) -> None:
@@ -112,7 +112,7 @@ def cmd_models_list() -> None:
         )
 
     widths = [
-        max(_display_width(headers[column]), *(_display_width(row[column]) for row in rows))
+        max(display_width(headers[column]), *(display_width(row[column]) for row in rows))
         for column in range(len(headers))
     ]
 
