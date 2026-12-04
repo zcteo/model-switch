@@ -140,6 +140,33 @@ Remove-Item -Recurse -Force "$env:USERPROFILE\.model-switch"
 
 注意：`ms` 的模型切换结果是直接写进原生 `~/.claude`、`~/.codex`、`~/.pi/agent` 配置的，删除 `~/.model-switch` 不会撤销这些改动；需要还原请自行修改对应的原生配置。
 
+## 命令补全（bash）
+
+一条命令生成补全脚本，并把它挂到 `~/.bashrc`：
+
+```bash
+ms completion --install
+source ~/.bashrc        # 或者重开终端
+```
+
+也可以只打印脚本，自己决定放哪里：
+
+```bash
+ms completion bash > ~/ms-completion.bash
+echo 'source ~/ms-completion.bash' >> ~/.bashrc
+```
+
+补全覆盖：
+
+- 子命令与选项，例如 `ms fe<TAB>`、`ms use --ti<TAB>`；
+- `ms use <TAB>`、`ms model show/edit/set <TAB>` 补全本地模型 id（跳过 `enabled: false` 的模型，与 `ms use` 的交互界面一致）；
+- 选项取值沿用 argparse 的 choices，例如 `ms model set --apis <TAB>` 补全 `chat` / `responses` / `claude_native`；
+- `ms ` 后按 Tab 会列出所有子命令和 agent（`claude` / `codex` / `pi`），新增 agent 或子命令后自动生效。
+
+补全脚本保存在 `~/.model-switch/completions/ms.bash`（跟随 `MODEL_SWITCH_HOME`）。`--install` 可以重复执行：补全脚本会被覆盖，`~/.bashrc` 里只维护 `# >>> model-switch completion >>>` 与 `# <<< model-switch completion <<<` 之间的内容，块外配置原样保留。
+
+补全本身只读本地 `~/.model-switch/models.json`，不联网、不改 agent 配置；`ms fetch` 之后新模型立刻可以被补全。Windows 上在 Git Bash 里同样可用，安装后执行 `source ~/.bashrc` 即可。
+
 ## Windows 适配
 
 Windows 10 / 11 与 Linux 共用同一套代码，平台差异集中处理在 `model_switch/compat.py` 和各 agent 适配器里：

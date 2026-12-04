@@ -24,6 +24,7 @@ from .compat import (
     launch_argv,
     split_command,
 )
+from .completion import cmd_completion, complete_main, model_id_candidates
 from .core import backend_url, fetch_models, pick_model
 from .storage import ensure_home, load_config, load_models, save_config, save_models
 
@@ -313,6 +314,9 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--tool-call", action=_BoolOpt)
     st.add_argument("--streaming", action=_BoolOpt)
     st.set_defaults(func=cmd_models_set)
+    # `model edit/show/set <model>` 的模型参数用本地模型 id 补全。
+    for model_cmd in (edit, show, st):
+        model_cmd._ms_completer = lambda _words, cur: model_id_candidates(cur)
 
     p = subs.add_parser("use", help="交互式选择并切换模型")
     p.add_argument(
@@ -322,6 +326,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--timeout", type=float, default=15.0)
     p.set_defaults(func=cmd_use)
+    p._ms_completer = lambda _words, cur: model_id_candidates(cur)
+
+    p = subs.add_parser("completion", help="生成 bash tab 补全脚本")
+    p.add_argument("shell", nargs="?", default="bash", choices=["bash"])
+    p.add_argument("--install", action="store_true", help="写入 ~/.bashrc，让补全自动生效")
+    p.set_defaults(func=cmd_completion)
 
     agent_ids = _register_agent_parsers(subs)
     # agent 子命令在 help 里合并成一条，新增 agent 只会加长这一条，不会撑爆菜单。
@@ -375,6 +385,11 @@ def _collapse_usage_commands(subs: argparse._SubParsersAction) -> None:
 def main() -> None:
     configure_stdio()
     parser = build_parser()
+    # 隐藏命令：补全脚本每次按 Tab 调用一次，必须在 argparse 解析和有副作用的
+    # 初始化（ensure_home、指令同步）之前返回，才能保持补全响应快且无副作用。
+    if sys.argv[1:2] == ["__complete__"]:
+        complete_main(parser, sys.argv[2:])
+        return
     args = parser.parse_args()
     if args.version:
         print(__version__)
