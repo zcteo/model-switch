@@ -328,9 +328,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_use)
     p._ms_completer = lambda _words, cur: model_id_candidates(cur)
 
-    p = subs.add_parser("completion", help="生成 bash tab 补全脚本")
-    p.add_argument("shell", nargs="?", default="bash", choices=["bash"])
-    p.add_argument("--install", action="store_true", help="写入 ~/.bashrc，让补全自动生效")
+    p = subs.add_parser("completion", help="生成 / 安装 bash、PowerShell 补全")
+    p.add_argument(
+        "shell",
+        nargs="?",
+        default="auto",
+        choices=["auto", "bash", "powershell", "pwsh"],
+        help="auto 会检测本机已安装的 shell（默认）",
+    )
+    p.add_argument("--install", action="store_true", help="自动检测并写入对应 shell 的 profile")
     p.set_defaults(func=cmd_completion)
 
     agent_ids = _register_agent_parsers(subs)

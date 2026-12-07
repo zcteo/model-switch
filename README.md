@@ -140,32 +140,48 @@ Remove-Item -Recurse -Force "$env:USERPROFILE\.model-switch"
 
 注意：`ms` 的模型切换结果是直接写进原生 `~/.claude`、`~/.codex`、`~/.pi/agent` 配置的，删除 `~/.model-switch` 不会撤销这些改动；需要还原请自行修改对应的原生配置。
 
-## 命令补全（bash）
+## 命令补全（bash / PowerShell）
 
-一条命令生成补全脚本，并把它挂到 `~/.bashrc`：
+补全后端是同一个 `ms __complete__` 协议，bash 和 PowerShell 只是注册方式不同。一条命令自动检测本机可用的 shell 并安装：
 
 ```bash
 ms completion --install
-source ~/.bashrc        # 或者重开终端
 ```
 
-也可以只打印脚本，自己决定放哪里：
+- 检测到 bash（Linux / WSL / Git Bash）→ 写入 `~/.bashrc`；
+- 检测到 PowerShell（pwsh 7 或 Windows PowerShell 5.1）→ 写入对应版本的 profile；
+- Windows 上会跳过 `System32` / `WindowsApps` 下的 `bash.exe`，那只是 WSL 启动器，不是 Git Bash；
+- 重复执行只覆盖标记块内的内容，块外配置原样保留。
 
-```bash
-ms completion bash > ~/ms-completion.bash
-echo 'source ~/ms-completion.bash' >> ~/.bashrc
-```
-
-补全覆盖：
+两种 shell 的补全覆盖一致：
 
 - 子命令与选项，例如 `ms fe<TAB>`、`ms use --ti<TAB>`；
 - `ms use <TAB>`、`ms model show/edit/set <TAB>` 补全本地模型 id（跳过 `enabled: false` 的模型，与 `ms use` 的交互界面一致）；
 - 选项取值沿用 argparse 的 choices，例如 `ms model set --apis <TAB>` 补全 `chat` / `responses` / `claude_native`；
 - `ms ` 后按 Tab 会列出所有子命令和 agent（`claude` / `codex` / `pi`），新增 agent 或子命令后自动生效。
 
-补全脚本保存在 `~/.model-switch/completions/ms.bash`（跟随 `MODEL_SWITCH_HOME`）。`--install` 可以重复执行：补全脚本会被覆盖，`~/.bashrc` 里只维护 `# >>> model-switch completion >>>` 与 `# <<< model-switch completion <<<` 之间的内容，块外配置原样保留。
+补全本身只读本地 `~/.model-switch/models.json`，不联网、不改 agent 配置；`ms fetch` 之后新模型立刻可以被补全。
 
-补全本身只读本地 `~/.model-switch/models.json`，不联网、不改 agent 配置；`ms fetch` 之后新模型立刻可以被补全。Windows 上在 Git Bash 里同样可用，安装后执行 `source ~/.bashrc` 即可。
+### 手动指定或只打印脚本
+
+```bash
+ms completion bash --install
+source ~/.bashrc                # 或者重开终端
+```
+
+```powershell
+ms completion powershell --install
+. $PROFILE.CurrentUserAllHosts   # 或者重开 PowerShell
+```
+
+只打印脚本，自己决定放哪里：
+
+```bash
+ms completion bash > ~/ms-completion.bash
+ms completion powershell > ~/ms-completion.ps1
+```
+
+补全脚本保存在 `~/.model-switch/completions/ms.bash` 与 `ms.ps1`（跟随 `MODEL_SWITCH_HOME`）。Windows 上在 Git Bash 里同样可用。PowerShell 的 profile 位置：Windows 为 `Documents\PowerShell\profile.ps1`（pwsh 7）与 `Documents\WindowsPowerShell\profile.ps1`（5.1），两者都会写入；Linux/WSL 为 `~/.config/powershell/profile.ps1`（以 `$PROFILE.CurrentUserAllHosts` 为准，Documents 被 OneDrive 重定向时尤其要注意）。
 
 ## Windows 适配
 
