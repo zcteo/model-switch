@@ -15,7 +15,23 @@
 
 ## 安装
 
-开发模式安装（推荐，源码修改后立即生效）：
+从 PyPI 在线安装：
+
+```bash
+python3 -m pip install --user model-switch-cli
+```
+
+Windows：
+
+```powershell
+py -m pip install --user model-switch-cli
+```
+
+Ubuntu 24.04 等受 PEP 668 保护的 Python 需要加 `--break-system-packages`，原因见下文。
+
+### 从源码安装
+
+开发模式安装（适合修改源码，源码改动立即生效）：
 
 ```bash
 cd /path/to/model-switch
@@ -39,7 +55,7 @@ py -m pip install -e .
 ~/.local/lib/python3.12/site-packages
 ```
 
-使用常规安装：
+从源码完整安装（非开发模式）：
 
 ```bash
 cd /path/to/model-switch
@@ -109,16 +125,16 @@ sudo python3 -m pip install --upgrade . --break-system-packages
 卸载 Python 包和命令入口：
 
 ```bash
-python3 -m pip uninstall model-switch
+python3 -m pip uninstall model-switch-cli
 ```
 
 如果当初是装到系统目录的，卸载也要加 `sudo`：
 
 ```bash
-sudo python3 -m pip uninstall model-switch
+sudo python3 -m pip uninstall model-switch-cli
 ```
 
-Windows 上直接执行 `py -m pip uninstall model-switch` 即可。
+Windows 上直接执行 `py -m pip uninstall model-switch-cli` 即可。
 
 如果在项目目录里，可以顺带删除本地的打包元数据：
 
