@@ -20,7 +20,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .compat import IS_WINDOWS
+from .compat import IS_WINDOWS, windows_documents_dir
 from .storage import HOME, atomic_write, load_models
 
 COMPLETION_FILE = HOME / "completions" / "ms.bash"
@@ -290,9 +290,12 @@ def _powershell_profile_paths() -> list[Path]:
     """PowerShell 的 CurrentUserAllHosts profile 位置。
 
     Windows 下 pwsh 7 与 5.1 使用不同目录，两者都写；Linux/macOS 只有 pwsh。
+
+    “文档”目录常被重定向（改库位置、OneDrive 接管等），路径以
+    SHGetKnownFolderPath 查询结果为准，而不是写死 ~/Documents。
     """
     if IS_WINDOWS:
-        documents = Path.home() / "Documents"
+        documents = windows_documents_dir()
         return [
             documents / "PowerShell" / "profile.ps1",
             documents / "WindowsPowerShell" / "profile.ps1",

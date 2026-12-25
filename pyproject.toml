@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "model-switch-cli"
-version = "0.8.2"
+version = "0.8.3"
 description = "Fetch models from one aggregated backend and switch Claude Code / Codex / Pi models locally"
 readme = "README.md"
 # 旧式 text 写法：Python 3.8 能用的 setuptools（<77）不支持 SPDX 字符串。

@@ -24,3 +24,9 @@ If a build fails due to memory exhaustion, reduce parallelism to 8 jobs or fewer
 - Reply in Simplified Chinese only. Do not mix languages.
 - Keep code, commands, file paths, identifiers, model/API names, and error messages verbatim; translate only natural-language prose. When quoting an error, keep the original text and put the Chinese explanation after it.
 - The thinking/reasoning process must also be in Chinese.
+
+## Commit conventions
+
+- Use a single short Chinese sentence as the commit message; no multi-line body.
+- Do not run `git commit` or `git push` without an explicit instruction to do so.
+- The commit message describes the change itself; omit noise such as "bump version".

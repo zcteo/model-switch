@@ -18,6 +18,38 @@ IS_WINDOWS = os.name == "nt"
 # `ms model edit` 在没有设置 EDITOR 时使用的编辑器。
 DEFAULT_EDITOR = "notepad" if IS_WINDOWS else "vi"
 
+# SHGetKnownFolderPath 的 hr 约定：S_OK 为 0，负值都是失败码。
+_S_OK = 0
+
+
+def windows_documents_dir() -> Path:
+    """当前用户的“文档”目录（Known Folder Personal/FOLDERID_Documents）。
+
+    “文档”是常见的重定向目标：改库位置（属性→位置）、移动到 D 盘、或
+    被 OneDrive 接管后，路径就不再是 ~/Documents。这里走 SHGetKnownFolderPath
+    拿系统真实记录的位置；API 失败时回退到 ~/Documents。
+    """
+    if not IS_WINDOWS:
+        return Path.home() / "Documents"
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        # FOLDERID_Documents（注册表名 Personal）：fdd39ad0-238f-46af-adb4-6c85480369c7
+        folderid = ctypes.c_buffer(bytes.fromhex("d09ad3fd8f23af46adb46c85480369c7"), 16)
+        raw = wintypes.LPWSTR()
+        hr = ctypes.windll.shell32.SHGetKnownFolderPath(
+            folderid, 0, None, ctypes.byref(raw)
+        )
+        if hr == _S_OK and raw.value:
+            try:
+                return Path(raw.value)
+            finally:
+                ctypes.windll.ole32.CoTaskMemFree(raw)
+    except Exception:
+        pass
+    return Path.home() / "Documents"
+
 
 def is_root() -> bool:
     """是否以 root 身份运行；Windows 没有 root 概念，恒为 False。"""

@@ -197,7 +197,7 @@ ms completion bash > ~/ms-completion.bash
 ms completion powershell > ~/ms-completion.ps1
 ```
 
-补全脚本保存在 `~/.model-switch/completions/ms.bash` 与 `ms.ps1`（跟随 `MODEL_SWITCH_HOME`）。Windows 上在 Git Bash 里同样可用。PowerShell 的 profile 位置：Windows 为 `Documents\PowerShell\profile.ps1`（pwsh 7）与 `Documents\WindowsPowerShell\profile.ps1`（5.1），两者都会写入；Linux/WSL 为 `~/.config/powershell/profile.ps1`（以 `$PROFILE.CurrentUserAllHosts` 为准，Documents 被 OneDrive 重定向时尤其要注意）。
+补全脚本保存在 `~/.model-switch/completions/ms.bash` 与 `ms.ps1`（跟随 `MODEL_SWITCH_HOME`）。Windows 上在 Git Bash 里同样可用。PowerShell 的 profile 位置：Windows 为 `文档\PowerShell\profile.ps1`（pwsh 7）与 `文档\WindowsPowerShell\profile.ps1`（5.1），两者都会写入；"文档"目录被重定向（改库位置、OneDrive 接管等）时通过 `SHGetKnownFolderPath` 取真实路径，不写死 `~\Documents`；Linux/WSL 为 `~/.config/powershell/profile.ps1`（以 `$PROFILE.CurrentUserAllHosts` 为准）。
 
 ## Windows 适配
 
