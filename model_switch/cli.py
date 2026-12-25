@@ -26,7 +26,7 @@ from .compat import (
 )
 from .completion import cmd_completion, complete_main, model_id_candidates
 from .core import backend_url, fetch_models, pick_model
-from .storage import ensure_home, load_config, load_models, save_config, save_models
+from .storage import ensure_home, find_model, load_config, load_models, save_config, save_models
 
 
 # argparse.BooleanOptionalAction 是 Python 3.9+ 才有的；在 3.8 上退化成一个
@@ -235,9 +235,19 @@ def _use_target(target: str) -> None:
 
 def cmd_launch(args: argparse.Namespace) -> None:
     adapter = get_agent(args.command)
+    passthrough_args = args.args[1:] if args.args and args.args[0] == "--" else args.args
+    if passthrough_args:
+        head = passthrough_args[0]
+        if find_model(head):
+            # `ms <agent> <model>`：先把该 agent 切到此模型，再启动。
+            switch_model(head, {adapter.id})
+            passthrough_args = passthrough_args[1:]
+        elif head != "resume":
+            # 模型 id 总含 `/`，`claude` 这类无斜杠词不可能是模型，多半是
+            # 用户想直接透传给 agent CLI，给出提示而不静默吞掉。
+            print(f"提示：首个参数 {head!r} 不是本地模型 id，已按原样透传给 {adapter.label}。")
     model = refresh_agent_config(adapter.id)
     config = load_config()
-    passthrough_args = args.args[1:] if args.args and args.args[0] == "--" else args.args
 
     plan = adapter.launch(config, model, passthrough_args)
     binary = shutil.which(plan.binary)
@@ -356,8 +366,14 @@ def _register_agent_parsers(subs: argparse._SubParsersAction) -> list[str]:
             adapter.id,
             description=f"写入配置并启动 {adapter.label}",
         )
-        parser.add_argument("args", nargs=argparse.REMAINDER)
+        parser.add_argument(
+            "args",
+            nargs=argparse.REMAINDER,
+            metavar="[model] [args...]",
+            help="首个词为本地模型 id 时先切换该 agent 再启动；否则原样透传",
+        )
         parser.set_defaults(func=cmd_launch)
+        parser._ms_agent_id = adapter.id
         agent_ids.append(adapter.id)
     return agent_ids
 

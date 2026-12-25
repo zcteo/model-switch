@@ -172,7 +172,7 @@ ms completion --install
 两种 shell 的补全覆盖一致：
 
 - 子命令与选项，例如 `ms fe<TAB>`、`ms use --ti<TAB>`；
-- `ms use <TAB>`、`ms model show/edit/set <TAB>` 补全本地模型 id（跳过 `enabled: false` 的模型，与 `ms use` 的交互界面一致）；
+- `ms use <TAB>`、`ms model show/edit/set <TAB>` 补全本地模型 id（跳过 `enabled: false` 的模型，与 `ms use` 的交互界面一致）；`ms <agent> <TAB>` 补全 `resume` 与本地模型 id（`ms <agent> <model>` 会先切换再启动）；
 - 选项取值沿用 argparse 的 choices，例如 `ms model set --apis <TAB>` 补全 `chat` / `responses` / `claude_native`；
 - `ms ` 后按 Tab 会列出所有子命令和 agent（`claude` / `codex` / `pi`），新增 agent 或子命令后自动生效。
 
@@ -287,6 +287,15 @@ ms use kimi-k3      # 按模型 id 切换
 ```
 
 这种用法不会先刷新模型列表，序号以你当前 `ms models` 看到的结果为准；需要先同步后端时，先运行 `ms fetch`。
+
+也可以只对单个 agent 切换并直接启动——`ms <agent> <model>` 会先把该 agent 切到指定模型 id，再按新配置启动：
+
+```bash
+ms codex aliyun/glm-5.2            # 只切 codex，然后启动 codex
+ms claude claude-opus-5 resume     # 只切 claude，然后恢复会话
+```
+
+模型 id 以本地缓存为准（`ms models` 可见），支持 tab 补全。首个参数不是本地模型 id 时按原样透传给 agent CLI，并打印一行提示。
 
 切换时会直接改写各 agent 的原生配置，所以切换之后不经过 `ms`、直接运行 `claude` / `codex` / `pi` 也是同一套配置。设置了 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`PI_CODING_AGENT_DIR` 时会跟随这些环境变量指向的目录。
 

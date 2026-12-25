@@ -16,10 +16,12 @@ bash 与 PowerShell 共用同一个 `__complete__` 协议，区别只在 shell �
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 from pathlib import Path
 
+from .agents.registry import get_agent
 from .compat import IS_WINDOWS, windows_documents_dir
 from .storage import HOME, atomic_write, load_models
 
@@ -173,6 +175,30 @@ def model_id_candidates(cur: str) -> list[str]:
     ]
 
 
+# agent 启动子命令透传参数里已知的“子命令”词。只覆盖 resume：
+# claude / pi 的 `resume` 会被 ms 规范化成 `--resume`，codex 原生支持；
+# 其余透传参数不猜测，交给 shell 默认补全。
+_AGENT_KNOWN_SUBCOMMANDS = ("resume",)
+
+
+def _agent_subcommand(parser: argparse.ArgumentParser) -> str | None:
+    """agent 启动子命令（`ms codex` 等）返回 agent id，普通子命令返回 None。"""
+    return getattr(parser, "_ms_agent_id", None)
+
+
+def _complete_agent_tokens(words: list[str], cur: str) -> list[str]:
+    """agent 启动子命令的参数补全。
+
+    首个词补全 `resume` 与本地模型 id（`ms <agent> <model>` 会先切换再启动）；
+    其余位置返回空，交给 shell 默认的文件补全。
+    """
+    if words:
+        return []
+    candidates = [name for name in _AGENT_KNOWN_SUBCOMMANDS if name.startswith(cur)]
+    candidates.extend(model_id_candidates(cur))
+    return candidates
+
+
 def _complete_tokens(parser: argparse.ArgumentParser, words: list[str], cur: str) -> list[str]:
     subs = _subparsers(parser)
     if subs:
@@ -182,6 +208,9 @@ def _complete_tokens(parser: argparse.ArgumentParser, words: list[str], cur: str
         if cur.startswith("-"):
             return [option for option in _option_strings(parser) if option.startswith(cur)]
         return [name for name in subs if name.startswith(cur)]
+
+    if _agent_subcommand(parser) is not None:
+        return _complete_agent_tokens(words, cur)
 
     if cur.startswith("-"):
         return [option for option in _option_strings(parser) if option.startswith(cur)]
