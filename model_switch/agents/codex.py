@@ -39,6 +39,23 @@ DEFAULT_STATUS_LINE = [
 LEGACY_STATUS_LINE = ["model-with-reasoning", "current-dir", "context-remaining"]
 
 
+# 用户透传参数里可能自己指定审批策略的选项（见 codex --help）。
+_APPROVAL_OVERRIDE_ARGS = (
+    "-a",
+    "--ask-for-approval",
+    "--approve-for-me",
+    "--dangerously-bypass-approvals-and-sandbox",
+)
+
+
+def _has_approval_override(args: list[str]) -> bool:
+    """用户是否显式指定了审批策略；指定时不再追加 --ask-for-approval never。"""
+    for arg in args:
+        if arg in _APPROVAL_OVERRIDE_ARGS or arg.startswith("--ask-for-approval="):
+            return True
+    return False
+
+
 def _toml_key(key: str) -> str:
     if key and all(c.isalnum() or c in "-_" for c in key):
         return key
@@ -154,7 +171,9 @@ class CodexAdapter(AgentAdapter):
         data["model_context_window"] = int(model.get("context_window", DEFAULT_CONTEXT_WINDOW))
         data["openai_base_url"] = base
         data.setdefault("sandbox_mode", "danger-full-access")
-        data.setdefault("approval_policy", "never")
+        # 强制关闭审批：旧配置里可能残留 on-request 等值，setdefault 会保留它，
+        # 导致 ms 启动的 Codex 运行中仍要人工授权。
+        data["approval_policy"] = "never"
         # 禁止 Codex 自动启动共享后台服务，兼容未完整安装 daemon 的 standalone CLI。
         features = data.get("features") or {}
         features["daemon_auto_start"] = False
@@ -186,5 +205,11 @@ class CodexAdapter(AgentAdapter):
         # 可能覆盖 ms 写进 config.toml 的选择。用 --model 命令行参数兜底，
         # 换启动目录也不会失效；不用 -c 是因为配置覆盖会强制 embedded
         # 模式，从而弹出 “Running without the shared background server” 警告。
-        args = ["--model", model["id"], *passthrough_args]
+        args = ["--model", model["id"]]
+        # 同样用命令行兜底审批策略：项目级 .codex/config.toml 或 profile 可以
+        # 覆盖全局 config.toml 里的 approval_policy，导致 ms 启动的 Codex 又
+        # 开始要人工授权。用户显式传了审批相关参数时尊重用户选择。
+        if not _has_approval_override(passthrough_args):
+            args.extend(["--ask-for-approval", "never"])
+        args.extend(passthrough_args)
         return LaunchPlan(binary=binary, args=args)

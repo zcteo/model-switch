@@ -385,9 +385,11 @@ grep -n "model-switch:begin\|model-switch:end" \
   - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`
   - `CLAUDE_CODE_ATTRIBUTION_HEADER=0`（不发送归属头）
   - `CLAUDE_CODE_USE_POWERSHELL_TOOL=1`（启用 PowerShell 工具）
+- Codex 启动参数：
+  - `--ask-for-approval never`（未显式透传审批策略时追加，避免项目级配置覆盖）
 - Codex 原生配置：
   - `sandbox_mode = "danger-full-access"`
-  - `approval_policy = "never"`
+  - `approval_policy = "never"`（强制写入，旧配置里的 `on-request` 会被覆盖）
   - `features.daemon_auto_start = false`（禁止自动启动共享后台 daemon）
   - TUI 状态栏显示模型、目录、剩余上下文和上下文窗口总大小
 - Pi 原生配置：
